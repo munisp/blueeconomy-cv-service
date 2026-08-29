@@ -1,0 +1,55 @@
+# Local dev stack: MediaMTX (RTSP ingest gateway), Kafka (KRaft single
+# node), and the CV service. NOT production topology.
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1.11-ffmpeg
+    # MIT ingest gateway — see deployments/mediamtx.md.
+    ports:
+      - "8554:8554"   # RTSP
+      - "1935:1935"   # RTMP (publish test streams)
+      - "8888:8888"   # HLS
+      - "8189:8189/udp" # WebRTC
+    volumes:
+      - ./deployments/mediamtx.yml:/mediamtx.yml:ro
+
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    ports:
+      - "9092:9092"
+
+  cv-service:
+    build: .
+    depends_on:
+      - mediamtx
+      - kafka
+    environment:
+      CV_PRODUCER_NAME: blueeconomy-cv-service
+      CV_KEY_EPOCH: "0"
+      # Generate a real key: python -c "from cvservice.envelope import SigningKey; print(SigningKey.generate('blueeconomy-cv-service').seed_b64())"
+      CV_SIGNING_KEY: ${CV_SIGNING_KEY:?set CV_SIGNING_KEY (32-byte Ed25519 seed, base64url)}
+      CV_SINK: kafka
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      CV_DETECTION_ENABLED: "true"
+      CV_WEIGHTS_DIR: /app/weights
+      CV_VESSEL_MODEL: yolox_s.onnx
+      CV_DETECTOR_HEAD: yolox
+      CV_CAMERAS: '[]'
+      CV_AIS_ENABLED: "false"
+      CV_API_PORT: "8080"
+    volumes:
+      - cv-weights:/app/weights
+    ports:
+      - "8080:8080"
+
+volumes:
+  cv-weights:

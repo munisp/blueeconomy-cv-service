@@ -1,0 +1,11 @@
+# Minimal MediaMTX config for local dev (see mediamtx.md).
+# RTSP cameras publish/connect here; the CV service reads
+# rtsp://mediamtx:8554/<camera-path>.
+rtsp: yes
+rtspAddress: :8554
+rtmp: yes
+hls: yes
+webrtc: no
+paths:
+  all_others:
+    source: publisher

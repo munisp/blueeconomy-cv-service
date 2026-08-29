@@ -1,0 +1,33 @@
+# Example CI workflow. Rename to .github/workflows/ci.yml when enabling CI
+# (the repository push token used to create this repo lacks the `workflow`
+# scope, so this file intentionally lives outside .github/).
+name: ci
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Unit tests (no weights, no RTSP)
+        run: pytest tests -m "not integration" -q
+      - name: License guard — Ultralytics (AGPL) must never appear
+        run: |
+          ! grep -rn "ultralytics" src/ pyproject.toml \
+            && echo "OK: no AGPL dependency"
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build CPU-only image
+        run: docker build -t blueeconomy-cv-service:ci .
