@@ -23,6 +23,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8",
+    # quantize-time only (Apache-2.0); used by scripts/quantize_int8.py
+    "onnx>=1.16",
 ]
 
 [project.scripts]
