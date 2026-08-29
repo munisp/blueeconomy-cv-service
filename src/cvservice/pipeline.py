@@ -23,8 +23,14 @@ from .health import HealthMonitor
 from .ingest.rtsp import AdaptiveSampler, RtspCamera
 from .ocr.gate import GateOcrPipeline
 from .ocr.hull import HullNameVoter
+from .telemetry import get_tracer
 
 log = logging.getLogger(__name__)
+
+# Manual spans on the verification path (Phase-7 OTel wave). No-op tracer
+# when OTEL_EXPORTER_OTLP_ENDPOINT is unset; camera.id is low-cardinality
+# (a handful of shore cameras), track ids stay off span attributes.
+_tracer = get_tracer("cvservice.pipeline")
 
 
 class VesselCameraPipeline(threading.Thread):
@@ -84,8 +90,17 @@ class VesselCameraPipeline(threading.Thread):
                 log.exception("pipeline error on %s", self._camera.camera_id)
 
     def _process_frame(self, frame: np.ndarray, sampler: AdaptiveSampler) -> None:
+        with _tracer.start_as_current_span("cv.vessel.verify_frame") as span:
+            span.set_attribute("camera.id", self._camera.camera_id)
+            self._verify_frame(frame, sampler, span)
+
+    def _verify_frame(
+        self, frame: np.ndarray, sampler: AdaptiveSampler, span
+    ) -> None:
         started = time.monotonic()
-        detections = self._detector.detect(frame)
+        with _tracer.start_as_current_span("cv.vessel.detect"):
+            detections = self._detector.detect(frame)
+        span.set_attribute("cv.detections", len(detections))
         fhash = frame_hash(frame)
         mean_conf = (
             float(np.mean([d.score for d in detections])) if detections else None
@@ -243,11 +258,18 @@ class GateCameraPipeline(threading.Thread):
                 burst, burst_hashes = [], []
 
     def _handle_burst(self, frames: list[np.ndarray], hashes: list[str]) -> None:
-        try:
-            result = self._gate_ocr.read_burst(frames)
-        except DetectorError as exc:
-            self._health.note_model_failure(self._camera.camera_id, str(exc))
-            return
+        # Gate container-code verification path.
+        with _tracer.start_as_current_span("cv.gate.verify") as span:
+            span.set_attribute("camera.id", self._camera.camera_id)
+            span.set_attribute("cv.burst_frames", len(frames))
+            try:
+                result = self._gate_ocr.read_burst(frames)
+            except DetectorError as exc:
+                span.record_exception(exc)
+                self._health.note_model_failure(self._camera.camera_id, str(exc))
+                return
+            span.set_attribute("cv.verification_status", result.status)
+            span.set_attribute("cv.check_digit_valid", bool(result.check_digit_valid))
         self._emitter.container_code(
             camera_id=self._camera.camera_id,
             code=result.code,

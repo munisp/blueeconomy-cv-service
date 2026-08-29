@@ -148,6 +148,10 @@ def main() -> None:
         port=config.api_port,
         log_level="warning",
     )
+    # Graceful shutdown: flush buffered telemetry (bounded at <=5s).
+    from .telemetry import shutdown_telemetry
+
+    shutdown_telemetry()
 
 
 if __name__ == "__main__":

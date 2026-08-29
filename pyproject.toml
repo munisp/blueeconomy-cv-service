@@ -18,11 +18,19 @@ dependencies = [
     "kafka-python>=2.0.2",
     "cryptography>=42",
     "scipy>=1.12",
+    # Phase-7 OTel wave: OTLP gRPC exporters + FastAPI/Kafka auto-inst.
+    # Disabled (no-op) unless OTEL_EXPORTER_OTLP_ENDPOINT is set.
+    "opentelemetry-sdk>=1.27",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.27",
+    "opentelemetry-instrumentation-fastapi>=0.48b0",
+    "opentelemetry-instrumentation-kafka-python>=0.48b0",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8",
+    # TestClient transport for API tests
+    "httpx>=0.27",
     # quantize-time only (Apache-2.0); used by scripts/quantize_int8.py
     "onnx>=1.16",
 ]

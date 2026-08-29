@@ -27,6 +27,11 @@ def create_app(
         raise BootError("management API authenticator is not wired")
     app = FastAPI(title="blueeconomy-cv-service", version=__version__)
     app.state.authenticator = authenticator
+    # OTel: no-op when OTEL_EXPORTER_OTLP_ENDPOINT is unset (sanctioned
+    # fail-open); otherwise OTLP exporters + tenant baggage hook.
+    from .telemetry import init_telemetry
+
+    init_telemetry(app, service_name="blueeconomy-cv-service", version=__version__)
 
     @app.get("/healthz")
     def healthz(response: Response):
