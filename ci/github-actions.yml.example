@@ -20,9 +20,10 @@ jobs:
         run: pip install -e ".[dev]"
       - name: Unit tests (no weights, no RTSP)
         run: pytest tests -m "not integration" -q
-      - name: License guard — Ultralytics (AGPL) must never appear
+      - name: License guard — Ultralytics (AGPL) must never be imported/installed
         run: |
-          ! grep -rn "ultralytics" src/ pyproject.toml \
+          ! grep -rnE "^(from|import)[[:space:]]+ultralytics" src/ tests/ \
+            && ! grep -rni "ultralytics" pyproject.toml \
             && echo "OK: no AGPL dependency"
 
   docker-build:
