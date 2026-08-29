@@ -1,0 +1,17 @@
+.git
+.gitignore
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+tests/
+ci/
+weights/
+*.onnx
+*.onnx.sha256
+*.key
+.env
+spool/
+deployments/
+MODEL_CARDS.md
