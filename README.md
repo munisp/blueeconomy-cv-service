@@ -76,9 +76,11 @@ Local dev with MediaMTX + Kafka: `docker compose up` (see
 | `CV_SIGNING_KEY` / `CV_SIGNING_KEY_PATH` | — | Ed25519 seed (base64url, 32 bytes). Placeholders refuse boot |
 | `CV_PRODUCER_NAME` / `CV_KEY_EPOCH` | `blueeconomy-cv-service` / `0` | kid = `<producer>-<epoch>` |
 | `KEY_DIRECTORY_PATH` | — | Producer public-key directory (required when AIS enabled) |
-| `CV_SINK` | `kafka` | `kafka` or `file` (JSONL spool, store-and-forward) |
+| `CV_ENV` | `production` | deployment profile; unset means **production** (fail-closed). In production `CV_SINK=file` refuses boot and the Keycloak triple is mandatory |
+| `CV_SINK` | `kafka` | `kafka` or `file` (JSONL spool, store-and-forward — dev/edge only, refused in production) |
 | `KAFKA_BOOTSTRAP_SERVERS` | — | required for `kafka` sink and AIS feed |
 | `CV_SPOOL_FILE` | — | required for `file` sink |
+| `KEYCLOAK_JWKS_URL` / `KEYCLOAK_ISSUER` / `KEYCLOAK_EXPECTED_AUDIENCE` | — | RS256 management-API token verification (realm JWKS, exact issuer, aud/azp match). Mandatory in production, all-or-nothing in every profile; JWKS must be reachable at boot |
 | `CV_CAMERAS` | `[]` | JSON array of `{id, rtsp, role: vessel\|gate, fps, calibration}` |
 | `CV_DETECTION_ENABLED` | `true` | when true, weights are required at boot (`WEIGHTS_REQUIRED`) |
 | `CV_WEIGHTS_DIR` / `CV_VESSEL_MODEL` / `CV_GATE_MODEL` | `weights` / `yolox-s-int8.onnx` / — | model files (sidecar `.sha256` verified) |
@@ -88,6 +90,10 @@ Local dev with MediaMTX + Kafka: `docker compose up` (see
 | `CV_AIS_ENABLED` | `true` | consume `geo.vessel-position.v1` |
 | `CV_REFERENCE_LAT` / `CV_REFERENCE_LON` | `6.45` / `3.40` | local-plane origin (Lagos roads) |
 | `CV_API_HOST` / `CV_API_PORT` | `0.0.0.0` / `8080` | management API |
+
+The management routes (`/cameras`, `/config-summary`) require a verified
+Keycloak RS256 bearer token; `/healthz` and `/readyz` stay public and are
+honest (503 whenever any camera is DOWN).
 
 ### Camera calibration
 

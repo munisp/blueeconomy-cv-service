@@ -7,6 +7,7 @@ import os
 import threading
 
 from .api import create_app
+from .auth import AuthError, KeycloakAuthenticator, KeycloakConfig
 from .config import BootError, ServiceConfig, load_config
 from .detectors.onnx_backend import OnnxDetector, VesselClassMap
 from .events import EventEmitter
@@ -105,6 +106,26 @@ def main() -> None:
         log.critical("boot refused: %s", exc)
         raise SystemExit(2) from exc
 
+    authenticator = None
+    if config.auth_configured:
+        try:
+            authenticator = KeycloakAuthenticator(
+                KeycloakConfig(
+                    jwks_url=config.keycloak_jwks_url,
+                    issuer=config.keycloak_issuer,
+                    audience=config.keycloak_audience,
+                )
+            )
+        except (AuthError, ValueError) as exc:
+            log.critical("keycloak authenticator init failed (fail closed): %s", exc)
+            raise SystemExit(2) from exc
+    else:
+        log.warning(
+            "management API running WITHOUT authentication — only valid on an "
+            "explicit non-production profile (CV_ENV=%s)",
+            config.cv_env,
+        )
+
     try:
         health, emitter, ais_consumer, threads = build_runtime(config)
     except Exception as exc:
@@ -122,7 +143,7 @@ def main() -> None:
     import uvicorn
 
     uvicorn.run(
-        create_app(config, health, ais_consumer),
+        create_app(config, health, ais_consumer, authenticator),
         host=config.api_host,
         port=config.api_port,
         log_level="warning",

@@ -14,6 +14,9 @@ def make_env(tmp_path, **overrides):
     seed = base64.urlsafe_b64encode(os.urandom(32)).rstrip(b"=").decode()
     env = {
         "CV_SIGNING_KEY": seed,
+        # Explicit non-production profile: the file spool and the absence of
+        # Keycloak coordinates are refused in production (CV_ENV unset).
+        "CV_ENV": "development",
         "CV_SINK": "file",
         "CV_SPOOL_FILE": str(tmp_path / "spool.jsonl"),
         "CV_DETECTION_ENABLED": "true",
@@ -27,9 +30,9 @@ def make_env(tmp_path, **overrides):
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    # Wipe every CV_/KAFKA_/KEY_ var so tests are hermetic.
+    # Wipe every CV_/KAFKA_/KEY_/KEYCLOAK_ var so tests are hermetic.
     for key in list(os.environ):
-        if key.startswith(("CV_", "KAFKA_", "KEY_DIRECTORY")):
+        if key.startswith(("CV_", "KAFKA_", "KEY_DIRECTORY", "KEYCLOAK_")):
             monkeypatch.delenv(key, raising=False)
 
 

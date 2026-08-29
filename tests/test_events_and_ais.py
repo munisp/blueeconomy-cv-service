@@ -21,10 +21,12 @@ from cvservice.sink import build_sink
 @pytest.fixture
 def service(tmp_path, monkeypatch):
     for key in list(os.environ):
-        if key.startswith(("CV_", "KAFKA_", "KEY_DIRECTORY")):
+        if key.startswith(("CV_", "KAFKA_", "KEY_DIRECTORY", "KEYCLOAK_")):
             monkeypatch.delenv(key, raising=False)
     key = SigningKey.generate("blueeconomy-cv-service", 0)
     monkeypatch.setenv("CV_SIGNING_KEY", key.seed_b64())
+    # Explicit non-production profile: the file spool is refused in production.
+    monkeypatch.setenv("CV_ENV", "development")
     monkeypatch.setenv("CV_SINK", "file")
     monkeypatch.setenv("CV_SPOOL_FILE", str(tmp_path / "spool.jsonl"))
     monkeypatch.setenv("CV_CAMERAS", "[]")

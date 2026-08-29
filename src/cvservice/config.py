@@ -8,7 +8,12 @@ material are *data* referenced by env-var paths). Boot REFUSES to start when:
 - detection is enabled but model weights are missing/empty/mismatched
   (``WEIGHTS_REQUIRED``);
 - sink is Kafka but no bootstrap servers are set;
-- a declared camera calibration file does not parse.
+- a declared camera calibration file does not parse;
+- the production profile (``CV_ENV=production`` or unset) selects the
+  store-and-forward spool (``CV_SINK=file``) as its terminal event store;
+- the production profile lacks the Keycloak management-API coordinates
+  (``KEYCLOAK_JWKS_URL``/``KEYCLOAK_ISSUER``/``KEYCLOAK_EXPECTED_AUDIENCE``),
+  or any profile configures only part of that triple.
 """
 
 from __future__ import annotations
@@ -87,6 +92,23 @@ class ServiceConfig:
     key_directory_path: str | None = None
     api_host: str = "0.0.0.0"
     api_port: int = 8080
+    # Deployment profile: "production" (also the fail-closed default when
+    # CV_ENV is unset) or an explicitly non-production value such as
+    # "development"/"test".
+    cv_env: str = "production"
+    # Keycloak RS256 verification coordinates for the management API. All
+    # three are set together or not at all (enforced at boot).
+    keycloak_jwks_url: str | None = None
+    keycloak_issuer: str | None = None
+    keycloak_audience: str | None = None
+
+    @property
+    def production(self) -> bool:
+        return self.cv_env == "production"
+
+    @property
+    def auth_configured(self) -> bool:
+        return self.keycloak_jwks_url is not None
 
     @property
     def cameras_by_role(self):
@@ -158,6 +180,10 @@ def load_cameras() -> list[CameraConfig]:
 
 
 def load_config() -> ServiceConfig:
+    # Fail-closed profile resolution: an unset CV_ENV is production.
+    cv_env = os.environ.get("CV_ENV", "").strip().lower() or "production"
+    production = cv_env == "production"
+
     producer = os.environ.get("CV_PRODUCER_NAME", "blueeconomy-cv-service")
     epoch = int(os.environ.get("CV_KEY_EPOCH", "0"))
     signing_key = load_signing_key(producer, epoch)
@@ -165,12 +191,37 @@ def load_config() -> ServiceConfig:
     sink = os.environ.get("CV_SINK", "kafka").lower()
     if sink not in ("kafka", "file"):
         raise BootError(f"CV_SINK must be kafka|file, got {sink!r}")
+    if production and sink == "file":
+        # The JSONL spool is a store-and-forward edge/dev sink, never the
+        # terminal event store: in production events must reach Kafka.
+        raise BootError(
+            "CV_SINK=file is refused in the production profile (CV_ENV=production); "
+            "configure CV_SINK=kafka with KAFKA_BOOTSTRAP_SERVERS"
+        )
     kafka_bootstrap = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "").strip() or None
     spool_file = os.environ.get("CV_SPOOL_FILE", "").strip() or None
     if sink == "kafka" and not kafka_bootstrap:
         raise BootError("KAFKA_BOOTSTRAP_SERVERS required when CV_SINK=kafka")
     if sink == "file" and not spool_file:
         raise BootError("CV_SPOOL_FILE required when CV_SINK=file")
+
+    keycloak_jwks_url = os.environ.get("KEYCLOAK_JWKS_URL", "").strip() or None
+    keycloak_issuer = os.environ.get("KEYCLOAK_ISSUER", "").strip() or None
+    keycloak_audience = os.environ.get("KEYCLOAK_EXPECTED_AUDIENCE", "").strip() or None
+    keycloak_set = [
+        v is not None
+        for v in (keycloak_jwks_url, keycloak_issuer, keycloak_audience)
+    ]
+    if any(keycloak_set) and not all(keycloak_set):
+        raise BootError(
+            "KEYCLOAK_JWKS_URL, KEYCLOAK_ISSUER and KEYCLOAK_EXPECTED_AUDIENCE "
+            "must be configured together"
+        )
+    if production and not all(keycloak_set):
+        raise BootError(
+            "production profile requires KEYCLOAK_JWKS_URL, KEYCLOAK_ISSUER and "
+            "KEYCLOAK_EXPECTED_AUDIENCE for management-API authentication"
+        )
 
     cameras = load_cameras()
     detection_enabled = os.environ.get("CV_DETECTION_ENABLED", "true").lower() in (
@@ -239,4 +290,8 @@ def load_config() -> ServiceConfig:
         key_directory_path=key_directory_path,
         api_host=os.environ.get("CV_API_HOST", "0.0.0.0"),
         api_port=int(os.environ.get("CV_API_PORT", "8080")),
+        cv_env=cv_env,
+        keycloak_jwks_url=keycloak_jwks_url,
+        keycloak_issuer=keycloak_issuer,
+        keycloak_audience=keycloak_audience,
     )
