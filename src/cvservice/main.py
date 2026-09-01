@@ -60,6 +60,20 @@ def main() -> int:
         print(f"FATAL {exc}", file=sys.stderr)
         return 1
 
+    # Container-code OCR pipeline: optional, but when enabled it must be
+    # honestly operable — OCR runtime init failure aborts startup
+    # (CV_CONTAINER_OCR_UNAVAILABLE), never a silently-dead pipeline.
+    container_ocr = None
+    if settings.container_ocr_enabled:
+        from cvservice.container import RapidOcrEngine
+
+        try:
+            container_ocr = RapidOcrEngine()
+        except CVServiceError as exc:
+            log.error("refusing to start: %s", exc)
+            print(f"FATAL {exc}", file=sys.stderr)
+            return 1
+
     ready = threading.Event()
     stop = threading.Event()
 
@@ -76,6 +90,21 @@ def main() -> int:
     worker_thread = threading.Thread(target=_work, name="cv-worker", daemon=True)
     worker_thread.start()
 
+    container_thread = None
+    if container_ocr is not None:
+        def _container_work() -> None:
+            from cvservice.container_worker import run_container_worker
+
+            try:
+                run_container_worker(settings, container_ocr, signing_key, stop)
+            except Exception:
+                log.exception("cv container-code worker terminated")
+
+        container_thread = threading.Thread(
+            target=_container_work, name="cv-container-worker", daemon=True
+        )
+        container_thread.start()
+
     import uvicorn
 
     try:
@@ -83,6 +112,8 @@ def main() -> int:
     finally:
         stop.set()
         worker_thread.join(timeout=10)
+        if container_thread is not None:
+            container_thread.join(timeout=10)
     return 0
 
 
