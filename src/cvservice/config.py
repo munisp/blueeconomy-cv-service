@@ -20,6 +20,15 @@ Optional:
   CV_HTTP_HOST / CV_HTTP_PORT health endpoint bind (default 0.0.0.0:8080)
   CV_ALLOW_PERMISSIVE_KEY_FILE=1  escape hatch for group/world-readable key
                              files (default-deny; local dev only)
+
+Container-code OCR pipeline (ISO 6346 gate OCR -> cv.container-code.v1):
+  CV_CONTAINER_OCR_ENABLED   "true" to enable (default disabled; when
+                             enabled the rapidocr runtime must initialize
+                             or startup fails closed)
+  CV_CONTAINER_INPUT_TOPIC   gate frame topic (default "cv.container-frames.v1",
+                             same frame-event contract as CV_INPUT_TOPIC)
+  CV_CONTAINER_MODEL_VERSION reported as modelVersion on container-code
+                             events (default "rapidocr-onnxruntime")
 """
 
 from __future__ import annotations
@@ -38,9 +47,11 @@ PRODUCER = "blueeconomy-cv-service"
 
 TOPIC_VESSEL_DETECTION = "cv.vessel-detection.v1"
 TOPIC_DARK_VESSEL = "cv.dark-vessel.v1"
+TOPIC_CONTAINER_CODE = "cv.container-code.v1"
 
 EVENT_VESSEL_DETECTION = "cv.vessel-detection.v1"
 EVENT_DARK_VESSEL = "cv.dark-vessel.v1"
+EVENT_CONTAINER_CODE = "cv.container-code.v1"
 
 
 @dataclass(frozen=True)
@@ -61,6 +72,11 @@ class Settings:
     http_port: int = 8080
     principal_id: str = "blueeconomy-cv-service"
     principal_role: str = "cv-service"
+    # Container-code OCR pipeline (disabled by default; when enabled the OCR
+    # runtime must initialize or startup fails closed).
+    container_ocr_enabled: bool = False
+    container_input_topic: str = "cv.container-frames.v1"
+    container_model_version: str = "rapidocr-onnxruntime"
 
     @property
     def producer(self) -> str:
@@ -109,5 +125,8 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         http_port=int(e.get("CV_HTTP_PORT", "8080") or 8080),
         principal_id=get("CV_PRINCIPAL_ID", "blueeconomy-cv-service"),
         principal_role=get("CV_PRINCIPAL_ROLE", "cv-service"),
+        container_ocr_enabled=get("CV_CONTAINER_OCR_ENABLED", "false").lower() == "true",
+        container_input_topic=get("CV_CONTAINER_INPUT_TOPIC", "cv.container-frames.v1"),
+        container_model_version=get("CV_CONTAINER_MODEL_VERSION", "rapidocr-onnxruntime"),
     )
     return settings

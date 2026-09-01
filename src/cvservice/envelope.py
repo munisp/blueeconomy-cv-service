@@ -7,6 +7,8 @@ cmd/cv-consumer, fail-closed verified there):
 
 - ``cv.vessel-detection.v1`` -> resource ``blueeconomy.cv.v1.VesselDetected``
 - ``cv.dark-vessel.v1``      -> resource ``blueeconomy.cv.v1.DarkVesselObserved``
+- ``cv.container-code.v1``   -> resource ``blueeconomy.cv.v1.ContainerCodeRead``
+  (consumed by singlewindow server/cvContainerConsumer.ts)
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ ENVELOPE_VERSION = "1.0"
 _EVENT_RESOURCES: dict[str, str] = {
     "cv.vessel-detection.v1": "VesselDetected",
     "cv.dark-vessel.v1": "DarkVesselObserved",
+    "cv.container-code.v1": "ContainerCodeRead",
 }
 
 _TYPE_BASE = "type.googleapis.com/blueeconomy.cv.v1."
