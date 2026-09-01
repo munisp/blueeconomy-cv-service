@@ -124,3 +124,22 @@ def test_tampered_envelope_fails_verification(signing_key, directory):
 
     with pytest.raises(JwsError):
         _verify_signed_envelope(envelope, directory)
+
+
+def test_permissive_key_file_refused_in_production(tmp_path, monkeypatch):
+    import os
+
+    from cvservice.crypto.eddsa import JwsError, generate_pkcs8_pem, load_signing_key
+
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.setenv("CV_ALLOW_PERMISSIVE_KEY_FILE", "1")
+    p = tmp_path / "key.pem"
+    p.write_bytes(generate_pkcs8_pem())
+    with pytest.raises(JwsError) as exc:
+        load_signing_key(str(p), "kid-0")
+    assert exc.value.reason == "permissive-key-file-refused"
+    # Non-production keeps the development escape hatch working.
+    monkeypatch.setenv("ENV", "development")
+    os.chmod(p, 0o600)
+    key = load_signing_key(str(p), "kid-0")
+    assert key.kid == "kid-0"
