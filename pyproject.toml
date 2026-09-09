@@ -21,7 +21,13 @@ dependencies = [
     "opentelemetry-api>=1.27,<2",
     "opentelemetry-sdk>=1.27,<2",
     "opentelemetry-exporter-otlp-proto-grpc>=1.27,<2",
-    "opentelemetry-instrumentation-fastapi==0.48b0",
+    # 0.65b0, not 0.48b0: fastapi is unpinned here and resolves to a modern
+    # release whose route internals 0.48b0's _get_route_details doesn't
+    # understand - AttributeError: '_IncludedRouter' object has no
+    # attribute 'path', on every request through an included router.
+    # Confirmed live (in insurance/tax-stamps, which share this pattern)
+    # and confirmed fixed before committing here.
+    "opentelemetry-instrumentation-fastapi==0.65b0",
 ]
 
 [project.optional-dependencies]
