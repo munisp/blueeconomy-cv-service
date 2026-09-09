@@ -30,6 +30,10 @@ def create_app(ready: threading.Event):
 
     app = FastAPI(title="blueeconomy-cv-service", version="0.1.0")
 
+    from cvservice.telemetry import init_telemetry
+
+    init_telemetry(app)
+
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "alive"}
