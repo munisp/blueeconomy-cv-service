@@ -21,12 +21,14 @@ RUN curl -sL -o /app/model/yolox_s.onnx --create-dirs \
 
 COPY pyproject.toml ./
 COPY src ./src
-# setuptools: python:3.12-slim doesn't ship it, and pip's build isolation
+# setuptools<81: python:3.12-slim doesn't ship it, and pip's build isolation
 # doesn't leave it in the final site-packages - but
 # opentelemetry-instrumentation's dependency-conflict checker still imports
-# pkg_resources at runtime. Confirmed live (same crash in tax-stamps/
-# insurance, which share this pattern): ModuleNotFoundError on boot.
-RUN pip install --no-cache-dir . setuptools
+# pkg_resources at runtime. Confirmed live even with a bare "setuptools"
+# installed (84.0.0 by default) - setuptools itself dropped pkg_resources;
+# upstream's own deprecation warning says to pin <81
+# (https://setuptools.pypa.io/en/latest/pkg_resources.html).
+RUN pip install --no-cache-dir . "setuptools<81"
 
 RUN useradd --system --uid 1001 cvservice
 USER cvservice
